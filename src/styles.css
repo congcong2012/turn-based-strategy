@@ -251,7 +251,14 @@ button.danger:hover:not(:disabled) { border-color: var(--red); }
   }
   .hud-badges { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
   .hud-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-left: auto; }
-  .hud-actions button { padding: 6px 10px; font-size: 12px; }
+  /*
+   * 触控热区：手机上按钮实测只有 31–33px 高，手指点偏就点空。
+   * 顶栏放不下 44px（会把 HUD 顶高一大截），取 36px 折中；
+   * 面板里的按钮空间充足，直接给到 42px。
+   */
+  .hud-actions button { padding: 6px 10px; font-size: 12px; min-height: 36px; }
+  .unit-picker button { min-height: 42px; }
+  .color-chip { min-height: 34px; }
   /* 昵称可能很长：截断而不是把整行顶开 */
   .hud-status [data-testid='current-player'] {
     display: inline-block; max-width: 30vw; overflow: hidden;
@@ -295,6 +302,17 @@ button.danger:hover:not(:disabled) { border-color: var(--red); }
 .game-panel p { margin: 0 0 8px; font-size: 13px; }
 .unit-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
 .unit-picker button { padding: 7px 8px; font-size: 12px; }
+/*
+ * 部署按钮：glyph 是棋盘上的单字标记（刀 / 枪 / 弓…），裸着写会和兵种名首字撞车
+ * ——「刀 刀盾兵」看起来像重复了。给 glyph 一个小方块底，读起来就是"图标 + 名字"。
+ */
+.deploy-picker button b {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 6px; margin-right: 3px;
+  background: rgba(210, 162, 75, 0.12); border: 1px solid rgba(210, 162, 75, 0.26);
+  color: var(--gold-bright); font-size: 12px; font-weight: 600; line-height: 1;
+  vertical-align: -5px;
+}
 .unit-picker button.picked {
   border-color: var(--gold);
   background: linear-gradient(180deg, #3b2f1d 0%, #2f2617 100%);
@@ -345,10 +363,29 @@ button.block { width: 100%; margin-bottom: 8px; }
 }
 @media (max-width: 760px) {
   .game-body { flex-direction: column; }
-  .game-panel { width: auto; flex: 0 0 auto; border-left: none; border-top: 1px solid var(--line); }
+  /*
+   * 手机上侧栏跟着页面滚（不是自己滚）：
+   * 一是不用在小面板里二次滚动，二是 `position: sticky` 的「结束回合」才能相对页面生效
+   * —— 侧栏自己的 `overflow-y: auto` 会变成 sticky 的滚动容器，按钮就永远贴不住视口底。
+   */
+  .game-panel {
+    width: auto; flex: 0 0 auto; border-left: none; border-top: 1px solid var(--line);
+    overflow: visible;
+  }
   .board-host { min-height: 46vh; }
   /* 手机上棋盘是纵向排布的一块，详情卡要贴着它 —— 高度约束得给在外层容器上 */
   .board-area { min-height: 46vh; }
+
+  /*
+   * 手机上每个玩家原来占两行（名字一行、据点/军费一行），4 人局就是 8 行，
+   * 把「结束回合」挤到首屏之外。压成一行能省下约 90px，按钮就能同屏可见。
+   */
+  .score-row { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  /*
+   * 兜底：内容再长（4 人局 + 战报）时，「结束回合」在滚动过程中贴住视口底部，
+   * 不用一路滚到侧栏末尾才点得到。粘不住时退回普通按钮，不会挡住别的东西。
+   */
+  .end-turn { position: sticky; bottom: 8px; z-index: 3; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
 }
 
 /* ===== 横幅 ===== */
@@ -370,7 +407,8 @@ button.block { width: 100%; margin-bottom: 8px; }
 
 /* h2 里的行内按钮（如「查看完整日志」）：不继承 h2 的字号与加粗 */
 .link-button {
-  margin-left: 8px; padding: 0; border: 0; background: none;
+  /* 行内链接也是可点目标：上下各留 5px，手机上不至于只有一行字高 */
+  margin: -5px 0 -5px 8px; padding: 5px 0; border: 0; background: none;
   color: #7fd0c8; font-size: 12px; font-weight: 400; text-decoration: underline;
   cursor: pointer;
 }
@@ -695,6 +733,14 @@ button.block { width: 100%; margin-bottom: 8px; }
   /* 固定头 + 滚动体 + 固定脚：吸底条只在"卡片自己滚"时才会盖住内容 */
   display: flex; flex-direction: column; overflow: hidden;
 }
+/*
+ * 手机：弹出层几乎占满屏幕。
+ * 88vh 时「AI 参数」区被压在滚动区里只剩一行字，看着像"没有参数可调"；
+ * 多出的 6vh 就是给它用的（真正的滚动仍发生在 .devtools-body 内部）。
+ */
+@media (max-width: 560px) {
+  .devtools-card { width: calc(100% - 12px); max-height: 94vh; }
+}
 .devtools-body { overflow-y: auto; min-height: 0; padding-right: 4px; }
 .devtools-grid { display: flex; flex-direction: column; gap: 7px; margin: 10px 0; }
 /* 宽屏两列：8 个滑杆排成 4 行，配合吸底操作区就能一屏放下（否则最后一个开关会被挡住） */
@@ -728,6 +774,8 @@ button.block { width: 100%; margin-bottom: 8px; }
 .side-tuning > summary {
   cursor: pointer; font-size: 13px; color: var(--gold); font-family: var(--serif);
   letter-spacing: 1px; list-style: none;
+  /* 折叠头也是可点区域：原来只有一行字高（19px），手指很容易点空 */
+  display: flex; align-items: center; min-height: 40px;
 }
 .side-tuning > summary::-webkit-details-marker { display: none; }
 .side-tuning > summary::before { content: '▸ '; color: var(--muted); }

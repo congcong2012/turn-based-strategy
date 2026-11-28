@@ -593,7 +593,7 @@ export function GameScreen({ view, actions, mode = 'online', onRestart, advisorS
                 预算 {myDeploy?.budget ?? 0} · 已放置 {myDeploy?.placed ?? 0}/4
                 {myDeploy?.done ? ' · 已确认' : ''}
               </p>
-              <div className="unit-picker">
+              <div className="unit-picker deploy-picker">
                 {DATA.unitList.map((type) => (
                   <button
                     key={type.id}
@@ -688,7 +688,7 @@ export function GameScreen({ view, actions, mode = 'online', onRestart, advisorS
                 </div>
                 <button
                   type="button"
-                  className="primary block"
+                  className="primary block end-turn"
                   data-testid="end-turn"
                   disabled={view.spectating || !view.myTurn || frozen}
                   onClick={() => {

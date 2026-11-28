@@ -131,4 +131,40 @@ test.describe('移动端（Pixel 5 视口 + 触摸）', () => {
     await alice.getByTestId('sound-toggle').click()
     expect(await alice.getByTestId('sound-toggle').textContent()).not.toBe(labelBefore)
   })
+
+  /**
+   * 手机上最容易翻车的两件事，各钉一条：
+   *  1. 回合结束按钮被挤到侧栏末尾 —— 得先滚动才能推进回合（棋盘与操作不同屏）
+   *  2. 按钮热区只有 30px 出头 —— 手指点偏就点空
+   */
+  test('行动阶段首屏就能点到「结束回合」，按钮热区足够大', async ({ context }) => {
+    const { alice, bob } = await setupMobileGame(context)
+
+    // 部署阶段先量一次兵种按钮（原来 33px）
+    const deployBox = await alice.getByTestId('deploy-sword').boundingBox()
+    expect(deployBox).not.toBeNull()
+    expect(deployBox!.height).toBeGreaterThanOrEqual(40)
+
+    await alice.getByTestId('deploy-sword').click()
+    await tapTile(alice, 11, 4)
+    await bob.getByTestId('deploy-sword').click()
+    await tapTile(bob, 11, 19)
+    await alice.getByTestId('deploy-done').click()
+    await bob.getByTestId('deploy-done').click()
+    await expect(alice.getByTestId('phase-label')).toHaveText('行动')
+
+    // 回到页面顶部，模拟"刚轮到我"的初始视角
+    await alice.evaluate(() => window.scrollTo(0, 0))
+    const viewH = await alice.evaluate(() => window.innerHeight)
+
+    const endTurn = await alice.getByTestId('end-turn').boundingBox()
+    expect(endTurn).not.toBeNull()
+    // 整颗按钮都在首屏内：底部不超过视口高度
+    expect(endTurn!.y + endTurn!.height).toBeLessThanOrEqual(viewH)
+    // 热区：顶栏那排小按钮 36px，主按钮 40px 以上
+    expect(endTurn!.height).toBeGreaterThanOrEqual(40)
+    const hudButton = await alice.getByTestId('sound-toggle').boundingBox()
+    expect(hudButton).not.toBeNull()
+    expect(hudButton!.height).toBeGreaterThanOrEqual(36)
+  })
 })
