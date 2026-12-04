@@ -163,6 +163,8 @@ describe('pveSession · 对局推进', () => {
 })
 
 describe('pveSession · 生命周期', () => {
+  // 下面两条各要**完整跑两局**（restart / 两个 session），机器负载高时会摸到默认 20s 上限。
+  // 它们测的是"重开 / 复现"的逻辑，不是速度 —— 与"恢复后行为可复现"同一条处理。
   it('restart 会重开一局，并可顺带改配置', () => {
     const session = makeSession()
     playToEnd(session)
@@ -173,7 +175,7 @@ describe('pveSession · 生命周期', () => {
     expect(game.phase).toBe('DEPLOY')
     expect(game.round).toBe(1)
     expect(session.getView().log.length).toBeGreaterThan(0)
-  })
+  }, 90_000)
 
   it('restart 后不同种子的"简单"AI 行为可复现', () => {
     const a = makeSession(baseConfig({ difficulty: 'easy', seed: 7 }))
@@ -181,7 +183,7 @@ describe('pveSession · 生命周期', () => {
     playToEnd(a)
     playToEnd(b)
     expect((a.getView().game as GameState).winner).toBe((b.getView().game as GameState).winner)
-  })
+  }, 90_000)
 
   it('onChange 只在视图真正变化时触发，dispose 后不再触发', () => {
     const seen: RoomView[] = []
@@ -286,7 +288,8 @@ describe('pveSession · 存档', () => {
     })
     playToEnd(resumed)
     expect((resumed.getView().game as GameState).phase).toBe('GAME_OVER')
-  })
+    // 这条要跑完整局：慢机器上实测 16–21s，贴着默认 20s 上限 ⇒ 与同类"整局"用例一致放宽
+  }, 90_000)
 
   it('存档停在 AI 的回合时，恢复后 AI 会自己继续走（setTimeout 不跨刷新）', () => {
     const { session, seen } = trackingSession()

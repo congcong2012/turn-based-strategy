@@ -25,6 +25,7 @@ import { execSync } from 'node:child_process'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { nextCommand, nextCommandWith } from '../src/ai'
+import { PROFILES } from '../src/ai/profile'
 import type { AiProfile } from '../src/ai'
 import { hashSeed, mulberry32 } from '../src/ai/rng'
 import { applyCommand } from '../src/game/commands'
@@ -142,6 +143,9 @@ const V2_VARIANTS: Record<string, AiProfile> = {
   'v3-all': { ...V3_BASE, pendingMaterial: 0.8, counterValue: 2, rangedSafety: 0.2, exposure: 0.5 },
 }
 
+/** `--rollout` 给的临时覆盖（只影响 `oracle-tuned` 策略，不写回 PROFILES） */
+let ROLLOUT_OVERRIDE: Partial<AiProfile> = {}
+
 const POLICIES: Record<string, Policy> = {
   easy: (s, p, rng) => nextCommand(s, p, 'easy', DATA, rng),
   normal: (s, p, rng) => nextCommand(s, p, 'normal', DATA, rng),
@@ -152,6 +156,12 @@ const POLICIES: Record<string, Policy> = {
   expert: (s, p, rng) => nextCommand(s, p, 'expert', DATA, rng),
   /** 切片 4：回合级 rollout（评估用 hard 那一套，只换机制） */
   oracle: (s, p, rng) => nextCommand(s, p, 'oracle', DATA, rng),
+  /**
+   * oracle 的**参数覆盖版**：用 `--rollout my,foe,foeLookahead,budget` 现场改 rollout 参数，
+   * 便于一次改代码、批量跑参数消融（否则每试一组就要改 profile.ts 再重打包）。
+   */
+  'oracle-tuned': (s, p, rng) =>
+    nextCommandWith(s, p, { ...PROFILES.oracle, ...ROLLOUT_OVERRIDE }, DATA, rng),
   'v1-hard': (s, p, rng) => nextCommandWith(s, p, V1_HARD, DATA, rng),
   ...Object.fromEntries(
     Object.entries(V2_VARIANTS).map(([name, profile]) => [
@@ -181,6 +191,20 @@ interface BenchArgs {
   maxSteps: number
   /** 指定对阵（可重复）；为空则跑默认矩阵 + 镜像局 */
   pairs: Array<[string, string]>
+  /** `--rollout my,foe,foeLookahead,budget`：覆盖 `oracle-tuned` 的 rollout 参数 */
+  rollout: [number, number, number, number] | null
+  /** `--beam N`：覆盖 `oracle-tuned` 的根候选宽度 */
+  beam: number | null
+  /**
+   * `--index-offset N`：对局序号从 N 开始（默认 0）。
+   *
+   * 用途：把一次大样本拆成多个进程并行跑（每个进程跑不同的序号区间），
+   * 最后把各份报告的 `局数 / 前者胜` 相加即可 —— 单个 60 局要 1.5–2 小时，
+   * 拆 6 份并行大约 15–25 分钟。**同一批拆分必须用同一个主种子**，否则样本不可合并。
+   */
+  indexOffset: number
+  /** `--eval v3`：给 oracle-tuned 打开评估器 v3 的四个开关（测"评估 × 深搜索"的交互） */
+  evalMode: string | null
 }
 
 const DEFAULT_PAIRS: Array<[string, string]> = [
@@ -210,7 +234,17 @@ const DEFAULT_MIRRORS: Array<[string, string]> = [
 ]
 
 function parseArgs(argv: string[]): BenchArgs {
-  const args: BenchArgs = { games: 30, seed: 20261002, out: 'docs/ai-baseline.md', maxSteps: 4000, pairs: [] }
+  const args: BenchArgs = {
+    games: 30,
+    seed: 20261002,
+    out: 'docs/ai-baseline.md',
+    maxSteps: 4000,
+    pairs: [],
+    rollout: null,
+    beam: null,
+    indexOffset: 0,
+    evalMode: null,
+  }
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i]
     const value = argv[i + 1]
@@ -218,7 +252,15 @@ function parseArgs(argv: string[]): BenchArgs {
     else if (key === '--seed' && value) args.seed = Math.floor(Number(value))
     else if (key === '--out' && value) args.out = value
     else if (key === '--max-steps' && value) args.maxSteps = Math.max(100, Math.floor(Number(value)))
-    else if (key === '--pair' && value) {
+    else if (key === '--beam' && value) args.beam = Math.max(1, Math.floor(Number(value)))
+    else if (key === '--index-offset' && value) args.indexOffset = Math.max(0, Math.floor(Number(value)))
+    else if (key === '--eval' && value) args.evalMode = value
+    else if (key === '--rollout' && value) {
+      const nums = value.split(',').map(Number)
+      if (nums.length === 4 && nums.every((n) => Number.isFinite(n) && n >= 0)) {
+        args.rollout = [nums[0], nums[1], nums[2], nums[3]]
+      }
+    } else if (key === '--pair' && value) {
       const [a, b] = value.split(':')
       if (a && b) args.pairs.push([a, b])
     }
@@ -337,7 +379,7 @@ function runPair(first: string, second: string, args: BenchArgs, decisionMs: Rec
   const policySecond = POLICIES[second]
   if (!policyFirst || !policySecond) throw new Error('未知策略：' + (!policyFirst ? first : second))
 
-  let gameIndex = 0
+  let gameIndex = args.indexOffset
   for (let s = 0; s < args.games; s += 1) {
     // 同一对种子打两场：互换座位（先后手）。gameIndex 只增不减 → 每局 rng 独立
     for (const swap of [false, true]) {
@@ -424,6 +466,30 @@ function gitCommit(): string {
 
 function main(): void {
   const args = parseArgs(process.argv.slice(2))
+  if (args.rollout) {
+    const [my, foe, foeLook, budget] = args.rollout
+    ROLLOUT_OVERRIDE = {
+      rolloutMySteps: my,
+      rolloutFoeSteps: foe,
+      rolloutFoeLookahead: foeLook,
+      rolloutBudget: budget,
+    }
+    console.log(`oracle-tuned 覆盖参数：my=${my} foe=${foe} foeLookahead=${foeLook} budget=${budget}`)
+  }
+  if (args.beam) {
+    ROLLOUT_OVERRIDE = { ...ROLLOUT_OVERRIDE, beamWidth: args.beam }
+    console.log(`oracle-tuned 根候选宽度：${args.beam}`)
+  }
+  if (args.evalMode === 'v3') {
+    ROLLOUT_OVERRIDE = {
+      ...ROLLOUT_OVERRIDE,
+      pendingMaterial: 0.8,
+      counterValue: 2,
+      rangedSafety: 0.2,
+      exposure: 0.5,
+    }
+    console.log('oracle-tuned 评估：v3 四项全开')
+  }
   const decisionMs: Record<string, number[]> = {}
 
   const started = Date.now()
