@@ -21,7 +21,7 @@
 
 import type { EvaluateWeights } from './evaluate'
 
-export type Difficulty = 'easy' | 'normal' | 'hard' | 'master' | 'expert' | 'oracle'
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'master' | 'expert' | 'oracle' | 'planner'
 
 /**
  * **对玩家开放**（设置页能选到）的难度档 —— 运行时单一事实源。
@@ -199,6 +199,20 @@ export interface AiProfile {
   rolloutFoeLookahead: number
   /** 单条指令的**候选枚举次数上限**（rollout 的成本大头同样是枚举，故同样封顶） */
   rolloutBudget: number
+
+  // —— 切片 5：计划级 rollout（0 = 不启用；见 `./plan`） ——
+
+  /**
+   * 计划级推演时"我这一回合"按该倾向走几条指令（0 = 不启用本机制）。
+   *
+   * 与 rollout 的区别在**根节点的粒度**：rollout 枚举"具体指令"，
+   * 本机制枚举"战略倾向"（强攻 / 扩张 / 守土 / 均衡），每个倾向走完整回合再评估。
+   */
+  planSteps: number
+  /** 计划推演时对手走几条指令（用基准档案 + 一步前瞻，与 `hard` 一致） */
+  planFoeSteps: number
+  /** 计划推演的单条指令枚举预算（4 个倾向 × 步数，留余量） */
+  planBudget: number
 }
 
 /** 不打开任何 v2 开关的默认值（easy / normal 逐字沿用 v1 行为） */
@@ -239,6 +253,9 @@ const ROLLOUT_OFF = {
   rolloutFoeSteps: 0,
   rolloutFoeLookahead: 0,
   rolloutBudget: 0,
+  planSteps: 0,
+  planFoeSteps: 0,
+  planBudget: 0,
 } as const
 
 /**
@@ -265,6 +282,25 @@ const ROLLOUT_ON = {
   rolloutFoeSteps: 6,
   rolloutFoeLookahead: 6,
   rolloutBudget: 100,
+  planSteps: 0,
+  planFoeSteps: 0,
+  planBudget: 0,
+} as const
+
+/**
+ * 计划级 rollout 的参数（切片 5；`planner` 档使用，暂不暴露 UI）。
+ *
+ * 枚举上界 = 倾向数 × (我的步数 + 对手步数) = 4 × (8+8) = 64，预算取 90 留余量。
+ * 与旧 rollout（6 × 13 = 78）成本持平，但覆盖四个战略方向而非六个相似走位。
+ */
+const PLAN_ON = {
+  rolloutMySteps: 0,
+  rolloutFoeSteps: 0,
+  rolloutFoeLookahead: 6,
+  rolloutBudget: 0,
+  planSteps: 8,
+  planFoeSteps: 8,
+  planBudget: 90,
 } as const
 
 /**
@@ -368,6 +404,33 @@ export const PROFILES: Record<Difficulty, AiProfile> = {
     // 根候选宽度沿用 beamWidth（6 条）
     beamWidth: 6,
     ...ROLLOUT_ON,
+  },
+  /**
+   * 计划档（切片 5 · 计划级 rollout）：与 `oracle` **同一套评估**，只把推演粒度
+   * 从"一条指令"换成"一种战略倾向"（强攻 / 扩张 / 守土 / 均衡）。
+   *
+   * 为什么单独立一档：这样 `planner vs oracle` 只差"决策粒度"这一个变量，归因干净
+   * —— 与 master/expert 的拆分思路一致。暂不暴露 UI（`PLAYABLE_DIFFICULTIES` 不含它），
+   * 先看它能否跨过 65% 门槛；达标后再决定是替换 oracle 还是并入「困难」档。
+   */
+  planner: {
+    noisy: false,
+    focusFire: 0.6,
+    cohesion: 0,
+    lookaheadK: 12,
+    deployPlan: DEPLOY_PLAN,
+    v2: true,
+    smartProduce: true,
+    economy: 3,
+    threat: 0,
+    defend: 6,
+    repair: 8,
+    counter: 1,
+    scoreAware: true,
+    ...SEARCH_OFF,
+    ...V3_EVAL_OFF,
+    // PLAN_ON 已把 rollout 三项置 0（两种机制互斥，不同时开启）
+    ...PLAN_ON,
   },
   /**
    * 专家档 = **`master`（评估器 v3）+ 搜索层**。

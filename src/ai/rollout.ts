@@ -36,11 +36,11 @@ export interface RolloutResult {
 }
 
 /** 枚举预算耗尽：保留已算完的候选，用它们选优（无需丢弃整个深度） */
-class BudgetExceeded extends Error {}
+export class BudgetExceeded extends Error {}
 
 const END_TURN: Command = { type: 'endTurn' }
 
-interface RolloutContext {
+export interface RolloutContext {
   generations: number
   budget: number
 }
@@ -119,7 +119,7 @@ function charge(ctx: RolloutContext): void {
  * `lookaheadK = 0` 时只用启发式贪心（便宜，用于"我自己的续走"）。
  * 语义与 `pickPlay` 的 v2 档一致：候选里剔除 `wait`、有动作就做；不打 `endTurn`（由调用方补）。
  */
-function playOutTurn(
+export function playOutTurn(
   state: GameState,
   player: PlayerId,
   profile: AiProfile,
@@ -147,7 +147,7 @@ function playOutTurn(
 }
 
 /** 回合内单步决策：`lookaheadK > 0` 用 1 步前瞻，否则用启发式最优 */
-function pickPlayoutCommand(
+export function pickPlayoutCommand(
   state: GameState,
   player: PlayerId,
   profile: AiProfile,
@@ -182,7 +182,7 @@ function pickPlayoutCommand(
 }
 
 /** 若还轮到 `player`，替他收尾（结束回合），好让对手开始行动 */
-function endTurnIfMine(state: GameState, player: PlayerId, data: GameData): GameState {
+export function endTurnIfMine(state: GameState, player: PlayerId, data: GameData): GameState {
   if (state.phase !== 'PLAYING') return state
   if (currentPlayer(state) !== player) return state
   const applied = applyCommand(state, player, END_TURN, data)

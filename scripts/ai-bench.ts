@@ -156,6 +156,8 @@ const POLICIES: Record<string, Policy> = {
   expert: (s, p, rng) => nextCommand(s, p, 'expert', DATA, rng),
   /** 切片 4：回合级 rollout（评估用 hard 那一套，只换机制） */
   oracle: (s, p, rng) => nextCommand(s, p, 'oracle', DATA, rng),
+  /** 切片 5：计划级 rollout（根节点 = 战略倾向） */
+  planner: (s, p, rng) => nextCommand(s, p, 'planner', DATA, rng),
   /**
    * oracle 的**参数覆盖版**：用 `--rollout my,foe,foeLookahead,budget` 现场改 rollout 参数，
    * 便于一次改代码、批量跑参数消融（否则每试一组就要改 profile.ts 再重打包）。

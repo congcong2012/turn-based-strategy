@@ -37,6 +37,7 @@ import { PROFILES, evalWeights } from './profile'
 import type { AiProfile, Difficulty } from './profile'
 import { searchCommand } from './search'
 import { rolloutCommand } from './rollout'
+import { planCommand } from './plan'
 import { hashSeed, mulberry32 } from './rng'
 import type { Command, GameState, PlayerId } from '../game/types'
 
@@ -190,6 +191,12 @@ function pickPlay(
 
   // 前瞻：对启发式前 K 名做精确比较（每个候选深克隆一次，K 很小）
   pool.sort((a, b) => b.score - a.score)
+
+  // 切片 5：计划级 rollout（两人局）—— 根节点是"战略倾向"，每个倾向走完整回合再评估。
+  // 与切片 4 互斥（PLAN_ON 把 rollout 三项置 0）；同样只在两人局成立（对手 = 另一人）。
+  if (profile.planSteps > 0 && state.players.length === 2) {
+    return planCommand(state, playerId, profile, data, random).cmd
+  }
 
   // 切片 4：回合级 rollout（两人局）—— 对每个根候选，让对手把**整个回合**走完再评估。
   // 优先级高于切片 2 的浅层搜索（两者不同时开启；本档评估仍用 hard 那一套，只换机制）。
