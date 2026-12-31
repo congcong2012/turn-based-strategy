@@ -258,6 +258,9 @@ button.danger:hover:not(:disabled) { border-color: var(--red); }
    */
   .hud-actions button { padding: 6px 10px; font-size: 12px; min-height: 36px; }
   .unit-picker button { min-height: 42px; }
+  /* 主按钮（结束回合 / 认输 / 完成部署）也保底：只靠 padding 撑时，
+     CI 的 Linux 字体度量下「结束回合」只有 38px（本地 40+）—— 高度必须写死而不是靠字体算 */
+  .game-panel button.block { min-height: 42px; }
   .color-chip { min-height: 34px; }
   /* 昵称可能很长：截断而不是把整行顶开 */
   .hud-status [data-testid='current-player'] {
