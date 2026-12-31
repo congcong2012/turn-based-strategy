@@ -69,6 +69,9 @@ const V1_HARD: AiProfile = {
   rolloutFoeSteps: 0,
   rolloutFoeLookahead: 0,
   rolloutBudget: 0,
+  planSteps: 0,
+  planFoeSteps: 0,
+  planBudget: 0,
 }
 
 /**
